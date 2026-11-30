@@ -1,0 +1,93 @@
+{
+  "name": "gitlab-review-companion",
+  "displayName": "GitLab Review Companion",
+  "description": "Adds to GitLab Workflow's merge request review: images in Markdown previews, a text editor + preview side by side, and a filter for the MR's changed files.",
+  "version": "0.3.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "extensionDependencies": [
+    "gitlab.gitlab-workflow"
+  ],
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onFileSystem:gl-review",
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "markdown.markdownItPlugins": true,
+    "commands": [
+      {
+        "command": "glReviewCompanion.openEditorAndPreview",
+        "title": "Open Text Editor and Preview (2 windows)",
+        "category": "GitLab Review",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "glReviewCompanion.filterMrFiles",
+        "title": "Filter Merge Request Files",
+        "category": "GitLab Review",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "glReviewCompanion.reloadImages",
+        "title": "Reload Images in Markdown Preview",
+        "category": "GitLab Review"
+      },
+      {
+        "command": "glReviewCompanion.filterTree.issuesAndMrs",
+        "title": "Filter Tree",
+        "category": "GitLab Review",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "glReviewCompanion.filterTree.currentBranchInfo",
+        "title": "Filter Tree",
+        "category": "GitLab Review",
+        "icon": "$(filter)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "glReviewCompanion.openEditorAndPreview",
+          "when": "resourceLangId == markdown",
+          "group": "navigation@-1"
+        },
+        {
+          "command": "glReviewCompanion.filterMrFiles",
+          "when": "resourceScheme == gl-review",
+          "group": "navigation@-2"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "glReviewCompanion.filterTree.issuesAndMrs",
+          "when": "view == issuesAndMrs",
+          "group": "navigation"
+        },
+        {
+          "command": "glReviewCompanion.filterTree.currentBranchInfo",
+          "when": "view == currentBranchInfo",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "glReviewCompanion.filterTree.issuesAndMrs",
+          "when": "false"
+        },
+        {
+          "command": "glReviewCompanion.filterTree.currentBranchInfo",
+          "when": "false"
+        }
+      ]
+    }
+  }
+}
