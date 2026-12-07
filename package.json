@@ -2,7 +2,7 @@
   "name": "gitlab-review-companion",
   "displayName": "GitLab Review Companion",
   "description": "Adds to GitLab Workflow's merge request review: images in Markdown previews, a text editor + preview side by side, and a filter for the MR's changed files.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publisher": "local",
   "license": "MIT",
   "engines": {
