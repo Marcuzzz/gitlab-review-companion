@@ -16,8 +16,6 @@
     "gitlab.gitlab-workflow"
   ],
   "activationEvents": [
-    "onLanguage:markdown",
-    "onFileSystem:gl-review",
     "onStartupFinished"
   ],
   "contributes": {
