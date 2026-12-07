@@ -652,12 +652,131 @@ async function filterTree(viewId) {
 }
 
 // ---------------------------------------------------------------------------
+// 4. Updates from GitHub releases
+// ---------------------------------------------------------------------------
+
+const RELEASES_API = "https://api.github.com/repos/Marcuzzz/gitlab-review-companion/releases/latest";
+const UPDATE_FIRST_CHECK_MS = 15 * 1000;
+const UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const UPDATE_LAST_CHECK_KEY = "update.lastCheck";
+const UPDATE_INSTALLED_KEY = "update.installedVersion";
+
+/**
+ * Compares "1.2.3" style versions (a leading "v" is ignored).
+ * @param {string} a
+ * @param {string} b
+ * @returns {number} <0, 0 or >0
+ */
+function compareVersions(a, b) {
+    const parse = (/** @type {string} */ v) => v.replace(/^v/, "").split(/[.-]/).map((n) => parseInt(n, 10) || 0);
+    const x = parse(a);
+    const y = parse(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (x[i] ?? 0) - (y[i] ?? 0);
+        if (d !== 0) {
+            return d;
+        }
+    }
+    return 0;
+}
+
+/**
+ * Checks the latest GitHub release and installs its VSIX when it's newer.
+ * @param {vscode.ExtensionContext} context
+ * @param {boolean} manual  from the command: report "up to date" and ignore the throttle
+ */
+async function checkForUpdate(context, manual) {
+    const current = String(context.extension.packageJSON.version);
+    if (!manual) {
+        const last = context.globalState.get(UPDATE_LAST_CHECK_KEY, 0);
+        if (Date.now() - last < UPDATE_INTERVAL_MS) {
+            return;
+        }
+    }
+    await context.globalState.update(UPDATE_LAST_CHECK_KEY, Date.now());
+
+    const res = await fetch(RELEASES_API, { headers: { Accept: "application/vnd.github+json", "User-Agent": "gitlab-review-companion" } });
+    if (!res.ok) {
+        throw new Error(`GitHub answered ${res.status} ${res.statusText}`);
+    }
+    const release = /** @type {{tag_name: string, html_url: string, assets: {name: string, browser_download_url: string}[]}} */ (await res.json());
+    const latest = release.tag_name.replace(/^v/, "");
+    if (compareVersions(latest, current) <= 0) {
+        log(`update check: ${current} is the latest`);
+        if (manual) {
+            vscode.window.showInformationMessage(`GitLab Review Companion ${current} is up to date.`);
+        }
+        return;
+    }
+
+    const reload = async (/** @type {string} */ message) => {
+        const choice = await vscode.window.showInformationMessage(message, "Reload Window");
+        if (choice === "Reload Window") {
+            await vscode.commands.executeCommand("workbench.action.reloadWindow");
+        }
+    };
+
+    // Another window may have installed it already; this one only runs the old code until it reloads.
+    if (context.globalState.get(UPDATE_INSTALLED_KEY) === latest) {
+        await reload(`GitLab Review Companion ${latest} is installed. Reload to use it.`);
+        return;
+    }
+
+    const autoUpdate = vscode.workspace.getConfiguration("glReviewCompanion").get("autoUpdate", true);
+    if (!autoUpdate) {
+        const choice = await vscode.window.showInformationMessage(
+            `GitLab Review Companion ${latest} is available (you have ${current}).`,
+            "Install",
+            "Release Notes",
+        );
+        if (choice === "Release Notes") {
+            await vscode.env.openExternal(vscode.Uri.parse(release.html_url));
+            return;
+        }
+        if (choice !== "Install") {
+            return;
+        }
+    }
+
+    const asset = release.assets.find((a) => a.name.endsWith(".vsix"));
+    if (!asset) {
+        throw new Error(`release ${release.tag_name} has no .vsix asset`);
+    }
+    const download = await fetch(asset.browser_download_url, { headers: { "User-Agent": "gitlab-review-companion" } });
+    if (!download.ok) {
+        throw new Error(`downloading ${asset.name}: ${download.status} ${download.statusText}`);
+    }
+    const vsixUri = vscode.Uri.joinPath(context.globalStorageUri, asset.name);
+    await vscode.workspace.fs.createDirectory(context.globalStorageUri);
+    await vscode.workspace.fs.writeFile(vsixUri, new Uint8Array(await download.arrayBuffer()));
+    await vscode.commands.executeCommand("workbench.extensions.installExtension", vsixUri);
+    await context.globalState.update(UPDATE_INSTALLED_KEY, latest);
+    log(`update: installed ${latest} (was ${current})`);
+    await reload(`GitLab Review Companion updated to ${latest}. Reload to use it.`);
+}
+
+/** @param {vscode.ExtensionContext} context */
+function startUpdateChecks(context) {
+    const run = () =>
+        checkForUpdate(context, false).catch((err) => log(`update check failed: ${errorText(err)}`));
+    const first = setTimeout(run, UPDATE_FIRST_CHECK_MS);
+    const every = setInterval(run, UPDATE_INTERVAL_MS);
+    context.subscriptions.push({ dispose: () => (clearTimeout(first), clearInterval(every)) });
+}
+
+// ---------------------------------------------------------------------------
 
 /** @param {vscode.ExtensionContext} context */
 function activate(context) {
     output = vscode.window.createOutputChannel("GitLab Review Companion");
+    startUpdateChecks(context);
     context.subscriptions.push(
         output,
+        vscode.commands.registerCommand("glReviewCompanion.checkForUpdates", () =>
+            checkForUpdate(context, true).catch((err) =>
+                vscode.window.showErrorMessage(`Update check failed: ${errorText(err)}`),
+            ),
+        ),
         vscode.commands.registerCommand("glReviewCompanion.openEditorAndPreview", openEditorAndPreview),
         vscode.commands.registerCommand("glReviewCompanion.filterMrFiles", filterMrFiles),
         ...["issuesAndMrs", "currentBranchInfo"].map((viewId) =>

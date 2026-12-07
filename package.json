@@ -20,6 +20,16 @@
   ],
   "contributes": {
     "markdown.markdownItPlugins": true,
+    "configuration": {
+      "title": "GitLab Review Companion",
+      "properties": {
+        "glReviewCompanion.autoUpdate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Install new versions from the GitHub releases automatically. When off, you're asked first."
+        }
+      }
+    },
     "commands": [
       {
         "command": "glReviewCompanion.openEditorAndPreview",
@@ -32,6 +42,11 @@
         "title": "Filter Merge Request Files",
         "category": "GitLab Review",
         "icon": "$(filter)"
+      },
+      {
+        "command": "glReviewCompanion.checkForUpdates",
+        "title": "Check for Updates",
+        "category": "GitLab Review"
       },
       {
         "command": "glReviewCompanion.reloadImages",
